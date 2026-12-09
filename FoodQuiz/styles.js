@@ -142,5 +142,63 @@ export const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 17,
         fontWeight: 'bold'
+    },
+    scrollContent: {
+        flexGrow: 1
+    },
+    dishPhoto: {
+        width: '100%',
+        height: '100%',
+        borderRadius: 18
+    },
+    errorText: {
+        color: '#D9534F',
+        fontSize: 14,
+        textAlign: 'center',
+        marginTop: 14,
+        lineHeight: 21
+    },
+    resultEmoji: {
+        fontSize: 80,
+        textAlign: 'center',
+        marginBottom: 20
+    },
+    resultTitle: {
+        fontSize: 27,
+        fontWeight: 'bold',
+        textAlign: 'center',
+        color: '#302B27',
+        marginBottom: 20
+    },
+    resultScore: {
+        fontSize: 52,
+        fontWeight: 'bold',
+        textAlign: 'center',
+        color: '#258400'
+    },
+    resultLabel: {
+        fontSize: 16,
+        color: '#77716B',
+        textAlign: 'center',
+        marginBottom: 24
+    },
+    resultCard: {
+        backgroundColor: '#FFFFFF',
+        padding: 20,
+        borderRadius: 16,
+        alignItems: 'center',
+        marginBottom: 24
+    },
+    resultMessage: {
+        fontSize: 17,
+        color: '#302B27',
+        fontWeight: '600',
+        textAlign: 'center',
+        marginBottom: 12
+    },
+    homeButton: {
+        alignItems: 'center',
+        padding: 16
     }
+
 });
