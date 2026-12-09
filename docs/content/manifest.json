@@ -1,5 +1,5 @@
 {
-    "contentVersion": 1,
+    "contentVersion": 2,
     "schemaVersion": 1,
     "files": {
         "gameConfig": "game-config-v1.json",
