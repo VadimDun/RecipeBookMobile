@@ -1,0 +1,6 @@
+{
+    "questionsPerGame": 10,
+    "answersPerQuestion": 4,
+    "realIngredientsPerQuestion": 3,
+    "maxMealRequests": 40
+}

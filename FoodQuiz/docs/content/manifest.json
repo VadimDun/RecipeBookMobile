@@ -1,0 +1,8 @@
+{
+    "contentVersion": 1,
+    "schemaVersion": 1,
+    "files": {
+        "gameConfig": "game-config-v1.json",
+        "ingredientTranslations": "ingredient-translations-v1.json"
+    }
+}
