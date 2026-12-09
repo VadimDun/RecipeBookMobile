@@ -1,19 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { StatusBar, Text, View, Pressable, Image, ActivityIndicator, ScrollView } from 'react-native';
 import { styles } from './styles';
 import { getGameQuestions } from './services/mealApi';
+import { loadContent } from './services/contentService';
 
-function getResult(score) {
-  if (score <= 3) {
+function getResult(score, totalQuestions) {
+  if (score <= Math.floor(totalQuestions * 0.3)) {
     return {
       title: 'Испытание не пройдено',
       message: 'Попробуй ещё раз!'
     };
   }
 
-  if (score <= 7) {
+  if (score <= Math.floor(totalQuestions * 0.7)) {
     return {
-      title: 'Звание «Ученик!',
+      title: 'Звание «Ученик повара»!',
       message: 'Ты хорошо разбираешься в кулинарии!'
     };
   }
@@ -27,6 +28,10 @@ function getResult(score) {
 export default function App() {
   const [screen, setScreen] = useState('home');
   const [questions, setQuestions] = useState([]);
+  const [content, setContent] = useState(null);
+  const [contentLoading, setContentLoading] = useState(true);
+  const [contentError, setContentError] = useState(null);
+  const [contentStatus, setContentStatus] = useState('');
 
   const [gameState, setGameState] = useState({
     currentRound: 0,
@@ -37,11 +42,51 @@ export default function App() {
     error: null
   });
 
+  const totalQuestions = content?.gameConfig.questionsPerGame ?? 10;
   const currentQuestion = questions[gameState.currentRound];
-  const result = getResult(gameState.score);
+  const result = getResult(gameState.score, totalQuestions);
+
+  const checkContent = useCallback(async () => {
+    setContentLoading(true);
+    setContentError(null);
+
+    try {
+      const loadedContent = await loadContent();
+
+      setContent(loadedContent);
+
+      if (loadedContent.isOfflineFallback) {
+        setContentStatus(
+          'Нет соединения. Используется сохранённая версия данных.'
+        );
+      } else if (loadedContent.updateAvailable) {
+        setContentStatus(
+          `Данные обновлены. Версия ${loadedContent.manifest.contentVersion}.`
+        );
+      } else {
+        setContentStatus(
+          `Данные актуальны. Версия ${loadedContent.manifest.contentVersion}.`
+        );
+      }
+    } catch (error) {
+      setContent(null);
+      setContentError(error.message);
+    } finally {
+      setContentLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkContent();
+  }, [checkContent]);
 
   async function startGame() {
+    if (!content) {
+      return;
+    }
+
     setScreen('home');
+
     setGameState(prev => ({
       ...prev,
       isLoading: true,
@@ -49,7 +94,10 @@ export default function App() {
     }));
 
     try {
-      const newQuestions = await getGameQuestions();
+      const newQuestions = await getGameQuestions(
+        content.gameConfig,
+        content.ingredientTranslations
+      );
 
       setQuestions(newQuestions);
       setGameState({
@@ -86,7 +134,7 @@ export default function App() {
   }
 
   function nextRound() {
-    if (gameState.currentRound === 9) {
+    if (gameState.currentRound === totalQuestions - 1) {
       setScreen('result');
       return;
     }
@@ -115,7 +163,7 @@ export default function App() {
 
             <View style={styles.infoCard}>
               <Text style={styles.infoTitle}>Как играть?</Text>
-              <Text style={styles.infoText}>• Всего 10 раундов.</Text>
+              <Text style={styles.infoText}>• Всего {totalQuestions} раундов.</Text>
               <Text style={styles.infoText}>• В каждом раунде показывается случайное блюдо.</Text>
               <Text style={styles.infoText}>• Нужно найти ингредиент, которого нет в составе.</Text>
               <Text style={styles.infoText}>• За каждый правильный ответ начисляется 1 балл.</Text>
@@ -124,14 +172,32 @@ export default function App() {
             <Pressable
               style={styles.startButton}
               onPress={startGame}
-              disabled={gameState.isLoading}
+              disabled={!content || contentLoading || gameState.isLoading}
             >
-              {gameState.isLoading ? (
+              {contentLoading || gameState.isLoading ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.startButtonText}>Начать игру</Text>
               )}
             </Pressable>
+
+            {contentLoading && (
+              <Text style={styles.contentStatus}>Проверяем обновления...</Text>
+            )}
+
+            {contentStatus !== '' && !contentLoading && (
+              <Text style={styles.contentStatus}>{contentStatus}</Text>
+            )}
+
+            {contentError && (
+              <>
+                <Text style={styles.errorText}>{contentError}</Text>
+
+                <Pressable style={styles.homeButton} onPress={checkContent}>
+                  <Text style={styles.backButton}>Повторить загрузку</Text>
+                </Pressable>
+              </>
+            )}
 
             {gameState.error && (
               <Text style={styles.errorText}>{gameState.error}</Text>
@@ -147,7 +213,7 @@ export default function App() {
               </Pressable>
 
               <Text style={styles.roundText}>
-                Раунд {gameState.currentRound + 1} / 10
+                Раунд {gameState.currentRound + 1} / {totalQuestions}
               </Text>
             </View>
 
@@ -213,7 +279,7 @@ export default function App() {
             ) : (
               <Pressable style={styles.answerButton} onPress={nextRound}>
                 <Text style={styles.answerButtonText}>
-                  {gameState.currentRound === 9
+                  {gameState.currentRound === totalQuestions - 1
                     ? 'Посмотреть результат'
                     : 'Следующий вопрос'}
                 </Text>
@@ -227,7 +293,7 @@ export default function App() {
             <Text style={styles.resultTitle}>{result.title}</Text>
 
             <Text style={styles.resultScore}>
-              {gameState.score} / 10
+              {gameState.score} / {totalQuestions}
             </Text>
 
             <Text style={styles.resultLabel}>Правильных ответов</Text>
@@ -235,7 +301,7 @@ export default function App() {
             <View style={styles.resultCard}>
               <Text style={styles.resultMessage}>{result.message}</Text>
               <Text style={styles.infoText}>
-                Ошибок: {10 - gameState.score}
+                Ошибок: {totalQuestions - gameState.score}
               </Text>
             </View>
 

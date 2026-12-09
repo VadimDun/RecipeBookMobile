@@ -199,6 +199,12 @@ export const styles = StyleSheet.create({
     homeButton: {
         alignItems: 'center',
         padding: 16
+    },
+    contentStatus: {
+        fontSize: 13,
+        color: '#77716B',
+        textAlign: 'center',
+        marginTop: 14,
+        lineHeight: 20
     }
-
 });

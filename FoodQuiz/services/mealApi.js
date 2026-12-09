@@ -1,8 +1,4 @@
-
 const API_URL = 'https://www.themealdb.com/api/json/v1/1';
-
-const QUESTIONS_COUNT = 10;
-const MAX_REQUESTS = 40;
 
 let ingredientsRequest = null;
 
@@ -53,17 +49,27 @@ function getMealIngredients(meal) {
     return ingredients;
 }
 
+function translateIngredient(ingredient, translations) {
+    const key = normalizeIngredient(ingredient);
+    return translations[key] || ingredient;
+}
+
+function ingredientsMatch(first, second) {
+    const a = normalizeIngredient(first);
+    const b = normalizeIngredient(second);
+
+    return a === b || a.includes(b) || b.includes(a);
+}
+
 async function getIngredientsList() {
     if (!ingredientsRequest) {
         ingredientsRequest = fetchData(`${API_URL}/list.php?i=list`)
             .then(data => {
-                const ingredients = data.meals.map(item => item.strIngredient.trim());
-
-                if (ingredients.length === 0) {
+                if (!data.meals) {
                     throw new Error('Не удалось получить список ингредиентов.');
                 }
 
-                return ingredients;
+                return data.meals.map(item => item.strIngredient.trim());
             })
             .catch(error => {
                 ingredientsRequest = null;
@@ -74,21 +80,35 @@ async function getIngredientsList() {
     return ingredientsRequest;
 }
 
-function createQuestion(meal, ingredientsList) {
+function createQuestion(meal, ingredientsList, translations, config) {
     const mealIngredients = getMealIngredients(meal);
-    const realOptions = shuffleArray(mealIngredients).slice(0, 3);
 
-    const missingIngredients = ingredientsList.filter(ingredient => {
-        const normalized = normalizeIngredient(ingredient);
+    const realOptions = shuffleArray(mealIngredients)
+        .map(ingredient => translateIngredient(ingredient, translations))
+        .filter((ingredient, index, array) =>
+            array.findIndex(item =>
+                normalizeIngredient(item) === normalizeIngredient(ingredient)
+            ) === index
+        )
+        .slice(0, config.realIngredientsPerQuestion);
 
-        return !mealIngredients.some(item => {
-            const mealIngredient = normalizeIngredient(item);
+    if (realOptions.length !== config.realIngredientsPerQuestion) {
+        return null;
+    }
 
-            return mealIngredient === normalized ||
-                mealIngredient.includes(normalized) ||
-                normalized.includes(mealIngredient);
-        });
-    });
+    const missingIngredients = ingredientsList
+        .filter(ingredient => !mealIngredients.some(item =>
+            ingredientsMatch(item, ingredient)
+        ))
+        .map(ingredient => translateIngredient(ingredient, translations))
+        .filter(ingredient => !realOptions.some(item =>
+            normalizeIngredient(item) === normalizeIngredient(ingredient)
+        ))
+        .filter((ingredient, index, array) =>
+            array.findIndex(item =>
+                normalizeIngredient(item) === normalizeIngredient(ingredient)
+            ) === index
+        );
 
     if (missingIngredients.length === 0) {
         return null;
@@ -103,12 +123,12 @@ function createQuestion(meal, ingredientsList) {
         name: meal.strMeal,
         image: meal.strMealThumb,
         options: shuffleArray([...realOptions, correctAnswer]),
-        correctAnswer: correctAnswer,
-        explanation: `${correctAnswer} не указан в списке ингредиентов этого блюда.`
+        correctAnswer,
+        explanation: `Ингредиент «${correctAnswer}» не указан в составе этого блюда.`
     };
 }
 
-export async function getGameQuestions() {
+export async function getGameQuestions(config, translations) {
     const ingredientsList = await getIngredientsList();
 
     const questions = [];
@@ -117,7 +137,8 @@ export async function getGameQuestions() {
 
     let attempts = 0;
 
-    while (questions.length < QUESTIONS_COUNT && attempts < MAX_REQUESTS) {
+    while (questions.length < config.questionsPerGame &&
+        attempts < config.maxMealRequests) {
         attempts++;
 
         const data = await fetchData(`${API_URL}/random.php`);
@@ -133,13 +154,11 @@ export async function getGameQuestions() {
             continue;
         }
 
-        const mealIngredients = getMealIngredients(meal);
-
-        if (mealIngredients.length < 3) {
+        if (getMealIngredients(meal).length < config.realIngredientsPerQuestion) {
             continue;
         }
 
-        const question = createQuestion(meal, ingredientsList);
+        const question = createQuestion(meal, ingredientsList, translations, config);
 
         if (!question) {
             continue;
@@ -150,9 +169,9 @@ export async function getGameQuestions() {
         questions.push(question);
     }
 
-    if (questions.length < QUESTIONS_COUNT) {
+    if (questions.length < config.questionsPerGame) {
         throw new Error(
-            `Получено только ${questions.length} из ${QUESTIONS_COUNT} блюд. Попробуй ещё раз.`
+            `Получено только ${questions.length} из ${config.questionsPerGame} блюд. Попробуй ещё раз.`
         );
     }
 
